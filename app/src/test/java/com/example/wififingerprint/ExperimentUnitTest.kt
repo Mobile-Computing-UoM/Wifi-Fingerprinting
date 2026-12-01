@@ -91,5 +91,60 @@ class ExperimentUnitTest {
         assertEquals(0.0, parsedSpots[0].coordX, 0.01)
         assertEquals(0.0, parsedSpots[0].coordY, 0.01)
     }
+
+    @Test
+    fun testFortyFiveColumnExperimentWithMamdaniVariantsAndHybrid() {
+        val signals = mapOf("anon_1122" to -52, "anon_3344" to -66)
+        val result = ExperimentIterationResult.create(
+            separationMeters = 2.0,
+            trialIndex = 3,
+            totalTrials = 20,
+            locateScans = 10,
+            actualSpot = "S2",
+            actualX = 2.0,
+            actualY = 0.0,
+            knnPredSpot = "S2",
+            knnPredX = 2.0,
+            knnPredY = 0.0,
+            knnErrorMeters = 0.0,
+            fuzzyPredSpot = "S1",
+            fuzzyPredX = 0.0,
+            fuzzyPredY = 0.0,
+            fuzzyErrorMeters = 2.0,
+            rawSignalsMap = signals,
+            patternPredSpot = "S2",
+            patternPredX = 2.0,
+            patternPredY = 0.0,
+            patternErrorMeters = 0.0,
+            mamdaniPredSpot = "S2",
+            mamdaniPredX = 2.1,
+            mamdaniPredY = 0.0,
+            mamdaniErrorMeters = 0.1,
+            mamdaniMedianPredSpot = "S1",
+            mamdaniMedianPredX = 0.2,
+            mamdaniMedianPredY = 0.0,
+            mamdaniMedianErrorMeters = 1.8,
+            mamdaniModePredSpot = "S2",
+            mamdaniModePredX = 1.9,
+            mamdaniModePredY = 0.0,
+            mamdaniModeErrorMeters = 0.1,
+            hybridPredSpot = "S2",
+            hybridPredX = 2.05,
+            hybridPredY = 0.0,
+            hybridErrorMeters = 0.05
+        )
+
+        val parsed = ExperimentCsvManager.parseLine(result.rawCsvLine)
+        assertNotNull(parsed)
+        assertEquals("S2", parsed!!.mamdaniPredSpot)
+        assertTrue(parsed.mamdaniCorrect)
+        assertEquals("S1", parsed.mamdaniMedianPredSpot)
+        assertEquals(1.8, parsed.mamdaniMedianErrorMeters, 0.01)
+        assertEquals("S2", parsed.mamdaniModePredSpot)
+        assertTrue(parsed.mamdaniModeCorrect)
+        assertEquals("S2", parsed.hybridPredSpot)
+        assertTrue(parsed.hybridCorrect)
+        assertEquals(0.05, parsed.hybridErrorMeters, 0.01)
+    }
 }
 

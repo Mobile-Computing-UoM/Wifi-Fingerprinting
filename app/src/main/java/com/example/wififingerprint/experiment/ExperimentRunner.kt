@@ -3,6 +3,7 @@ package com.example.wififingerprint.experiment
 import android.os.Handler
 import android.os.Looper
 import com.example.wififingerprint.strategy.FuzzyMatrixStrategy
+import com.example.wififingerprint.strategy.HybridEnsembleStrategy
 import com.example.wififingerprint.strategy.KnnStrategy
 import com.example.wififingerprint.strategy.LiveQueryScan
 import com.example.wififingerprint.strategy.MamdaniFuzzyStrategy
@@ -26,7 +27,10 @@ class ExperimentRunner(
     private val listener: ExperimentListener,
     private val queryPreprocessor: ((LiveQueryScan) -> LiveQueryScan)? = null,
     private val patternStrategy: PatternStrategy? = null,
-    private val mamdaniFuzzyStrategy: MamdaniFuzzyStrategy? = null
+    private val mamdaniFuzzyStrategy: MamdaniFuzzyStrategy? = null,
+    private val mamdaniMedianStrategy: MamdaniFuzzyStrategy? = null,
+    private val mamdaniModeStrategy: MamdaniFuzzyStrategy? = null,
+    private val hybridStrategy: HybridEnsembleStrategy? = null
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private var config: ExperimentConfig = ExperimentConfig()
@@ -127,16 +131,22 @@ class ExperimentRunner(
         val rawQuery = LiveQueryScan(averagedFingerprint, trialBssidToSsid)
         val query = queryPreprocessor?.invoke(rawQuery) ?: rawQuery
 
-        // Evaluate all 4 strategies (Pattern uses rawQuery; k-NN, Fuzzy Matrix & Mamdani FIS use calibrated query)
+        // Evaluate all strategies (Pattern uses rawQuery; k-NN, Fuzzy Matrix, Mamdani FIS variants & Hybrid use calibrated query)
         val knnRes = knnStrategy.infer(query)
         val fuzzyRes = fuzzyMatrixStrategy.infer(query)
         val patternRes = patternStrategy?.infer(rawQuery)
         val mamdaniRes = mamdaniFuzzyStrategy?.infer(query)
+        val mamdaniMedianRes = mamdaniMedianStrategy?.infer(query)
+        val mamdaniModeRes = mamdaniModeStrategy?.infer(query)
+        val hybridRes = hybridStrategy?.infer(query)
 
         val knnSpot = knnRes.predictedSpot ?: "Unknown"
         val fuzzySpot = fuzzyRes.predictedSpot ?: "Unknown"
         val patternSpot = patternRes?.predictedSpot ?: ""
         val mamdaniSpot = mamdaniRes?.predictedSpot ?: ""
+        val mamdaniMedianSpot = mamdaniMedianRes?.predictedSpot ?: ""
+        val mamdaniModeSpot = mamdaniModeRes?.predictedSpot ?: ""
+        val hybridSpot = hybridRes?.predictedSpot ?: ""
 
         // Compute 2D coordinate predictions and metric Euclidean errors
         val knnCoords = knnStrategy.estimateCoordinatesMetres(query)
@@ -164,6 +174,32 @@ class ExperimentRunner(
             Pair(0.0, 0.0)
         }
 
+        val mamdaniMedianCoords = if (mamdaniMedianSpot.isNotBlank()) {
+            mamdaniMedianStrategy?.lastEstimatedCoords
+                ?: mamdaniMedianStrategy?.getCoordinatesForSpot(mamdaniMedianSpot)
+                ?: KnnStrategy.getCoordinatesForSpot(mamdaniMedianSpot)
+                ?: Pair(0.0, 0.0)
+        } else {
+            Pair(0.0, 0.0)
+        }
+
+        val mamdaniModeCoords = if (mamdaniModeSpot.isNotBlank()) {
+            mamdaniModeStrategy?.lastEstimatedCoords
+                ?: mamdaniModeStrategy?.getCoordinatesForSpot(mamdaniModeSpot)
+                ?: KnnStrategy.getCoordinatesForSpot(mamdaniModeSpot)
+                ?: Pair(0.0, 0.0)
+        } else {
+            Pair(0.0, 0.0)
+        }
+
+        val hybridCoords = if (hybridSpot.isNotBlank()) {
+            hybridStrategy?.lastEstimatedCoords
+                ?: KnnStrategy.getCoordinatesForSpot(hybridSpot)
+                ?: Pair(0.0, 0.0)
+        } else {
+            Pair(0.0, 0.0)
+        }
+
         val dxKnn = config.actualX - knnCoords.first
         val dyKnn = config.actualY - knnCoords.second
         val knnError = sqrt(dxKnn * dxKnn + dyKnn * dyKnn)
@@ -179,6 +215,18 @@ class ExperimentRunner(
         val dxMamdani = config.actualX - mamdaniCoords.first
         val dyMamdani = config.actualY - mamdaniCoords.second
         val mamdaniError = if (mamdaniSpot.isNotBlank()) sqrt(dxMamdani * dxMamdani + dyMamdani * dyMamdani) else 0.0
+
+        val dxMamdaniMed = config.actualX - mamdaniMedianCoords.first
+        val dyMamdaniMed = config.actualY - mamdaniMedianCoords.second
+        val mamdaniMedianError = if (mamdaniMedianSpot.isNotBlank()) sqrt(dxMamdaniMed * dxMamdaniMed + dyMamdaniMed * dyMamdaniMed) else 0.0
+
+        val dxMamdaniMod = config.actualX - mamdaniModeCoords.first
+        val dyMamdaniMod = config.actualY - mamdaniModeCoords.second
+        val mamdaniModeError = if (mamdaniModeSpot.isNotBlank()) sqrt(dxMamdaniMod * dxMamdaniMod + dyMamdaniMod * dyMamdaniMod) else 0.0
+
+        val dxHybrid = config.actualX - hybridCoords.first
+        val dyHybrid = config.actualY - hybridCoords.second
+        val hybridError = if (hybridSpot.isNotBlank()) sqrt(dxHybrid * dxHybrid + dyHybrid * dyHybrid) else 0.0
 
         val iterResult = ExperimentIterationResult.create(
             separationMeters = config.separationMeters,
@@ -204,7 +252,19 @@ class ExperimentRunner(
             mamdaniPredSpot = mamdaniSpot,
             mamdaniPredX = mamdaniCoords.first,
             mamdaniPredY = mamdaniCoords.second,
-            mamdaniErrorMeters = mamdaniError
+            mamdaniErrorMeters = mamdaniError,
+            mamdaniMedianPredSpot = mamdaniMedianSpot,
+            mamdaniMedianPredX = mamdaniMedianCoords.first,
+            mamdaniMedianPredY = mamdaniMedianCoords.second,
+            mamdaniMedianErrorMeters = mamdaniMedianError,
+            mamdaniModePredSpot = mamdaniModeSpot,
+            mamdaniModePredX = mamdaniModeCoords.first,
+            mamdaniModePredY = mamdaniModeCoords.second,
+            mamdaniModeErrorMeters = mamdaniModeError,
+            hybridPredSpot = hybridSpot,
+            hybridPredX = hybridCoords.first,
+            hybridPredY = hybridCoords.second,
+            hybridErrorMeters = hybridError
         )
 
         csvManager.appendResult(iterResult)
@@ -217,12 +277,18 @@ class ExperimentRunner(
         val fuzzyMatchIcon = if (iterResult.fuzzyCorrect) "✅" else "❌"
         val patMatchIcon = if (iterResult.patternCorrect) "✅" else "❌"
         val mamMatchIcon = if (iterResult.mamdaniCorrect) "✅" else "❌"
+        val mamMedIcon = if (iterResult.mamdaniMedianCorrect) "✅" else "❌"
+        val mamModIcon = if (iterResult.mamdaniModeCorrect) "✅" else "❌"
+        val hybIcon = if (iterResult.hybridCorrect) "✅" else "❌"
 
         listener.onLog("Trial ${currentTrialIndex}/${config.totalTrials}: " +
                 "k-NN=$knnSpot $knnMatchIcon (${"%.2f".format(knnError)}m) | " +
                 "Matrix=$fuzzySpot $fuzzyMatchIcon (${"%.2f".format(fuzzyError)}m)" +
                 (if (patternSpot.isNotBlank()) " | Pattern=$patternSpot $patMatchIcon (${"%.2f".format(patternError)}m)" else "") +
-                (if (mamdaniSpot.isNotBlank()) " | Mamdani=$mamdaniSpot $mamMatchIcon (${"%.2f".format(mamdaniError)}m)" else "") +
+                (if (mamdaniSpot.isNotBlank()) " | M(Mean)=$mamdaniSpot $mamMatchIcon (${"%.2f".format(mamdaniError)}m)" else "") +
+                (if (mamdaniMedianSpot.isNotBlank()) " | M(Med)=$mamdaniMedianSpot $mamMedIcon (${"%.2f".format(mamdaniMedianError)}m)" else "") +
+                (if (mamdaniModeSpot.isNotBlank()) " | M(Mode)=$mamdaniModeSpot $mamModIcon (${"%.2f".format(mamdaniModeError)}m)" else "") +
+                (if (hybridSpot.isNotBlank()) " | Hybrid=$hybridSpot $hybIcon (${"%.2f".format(hybridError)}m)" else "") +
                 "\n")
 
         if (currentTrialIndex < config.totalTrials) {
@@ -238,13 +304,22 @@ class ExperimentRunner(
             isRunning = false
             listener.onLog("\n========================================\n")
             listener.onLog("🎉 Experiment Finished! (${sessionResults.size} trials)\n")
-            listener.onLog("• k-NN Accuracy:    ${"%.1f".format(stats.knnAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.knnAvgErrorMeters)}m)\n")
-            listener.onLog("• Matrix Accuracy:  ${"%.1f".format(stats.fuzzyAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.fuzzyAvgErrorMeters)}m)\n")
+            listener.onLog("• k-NN Accuracy:           ${"%.1f".format(stats.knnAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.knnAvgErrorMeters)}m)\n")
+            listener.onLog("• Matrix Accuracy:         ${"%.1f".format(stats.fuzzyAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.fuzzyAvgErrorMeters)}m)\n")
             if (patternStrategy != null) {
-                listener.onLog("• Pattern Accuracy: ${"%.1f".format(stats.patternAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.patternAvgErrorMeters)}m)\n")
+                listener.onLog("• Pattern Accuracy:        ${"%.1f".format(stats.patternAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.patternAvgErrorMeters)}m)\n")
             }
             if (mamdaniFuzzyStrategy != null) {
-                listener.onLog("• Mamdani Accuracy: ${"%.1f".format(stats.mamdaniAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.mamdaniAvgErrorMeters)}m)\n")
+                listener.onLog("• Mamdani (Mean) Acc:      ${"%.1f".format(stats.mamdaniAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.mamdaniAvgErrorMeters)}m)\n")
+            }
+            if (mamdaniMedianStrategy != null) {
+                listener.onLog("• Mamdani (Median) Acc:    ${"%.1f".format(stats.mamdaniMedianAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.mamdaniMedianAvgErrorMeters)}m)\n")
+            }
+            if (mamdaniModeStrategy != null) {
+                listener.onLog("• Mamdani (Mode) Acc:      ${"%.1f".format(stats.mamdaniModeAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.mamdaniModeAvgErrorMeters)}m)\n")
+            }
+            if (hybridStrategy != null) {
+                listener.onLog("• Smart Hybrid Accuracy:   ${"%.1f".format(stats.hybridAccuracyPct)}% (Mean Err: ${"%.2f".format(stats.hybridAvgErrorMeters)}m)\n")
             }
             listener.onLog("💾 Results appended to ${ExperimentCsvManager.EXPERIMENT_CSV_FILE_NAME}\n")
             listener.onLog("========================================\n\n")
@@ -265,13 +340,7 @@ class ExperimentRunner(
                 knnAvgErrorMeters = 0.0,
                 fuzzyCorrectCount = 0,
                 fuzzyAccuracyPct = 0.0,
-                fuzzyAvgErrorMeters = 0.0,
-                patternCorrectCount = 0,
-                patternAccuracyPct = 0.0,
-                patternAvgErrorMeters = 0.0,
-                mamdaniCorrectCount = 0,
-                mamdaniAccuracyPct = 0.0,
-                mamdaniAvgErrorMeters = 0.0
+                fuzzyAvgErrorMeters = 0.0
             )
         }
 
@@ -279,11 +348,17 @@ class ExperimentRunner(
         val fuzzyCorrect = sessionResults.count { it.fuzzyCorrect }
         val patCorrect = sessionResults.count { it.patternCorrect }
         val mamCorrect = sessionResults.count { it.mamdaniCorrect }
+        val mamMedCorrect = sessionResults.count { it.mamdaniMedianCorrect }
+        val mamModCorrect = sessionResults.count { it.mamdaniModeCorrect }
+        val hybCorrect = sessionResults.count { it.hybridCorrect }
 
         val knnAvgErr = sessionResults.map { it.knnErrorMeters }.average()
         val fuzzyAvgErr = sessionResults.map { it.fuzzyErrorMeters }.average()
         val patAvgErr = sessionResults.map { it.patternErrorMeters }.average()
         val mamAvgErr = sessionResults.map { it.mamdaniErrorMeters }.average()
+        val mamMedAvgErr = sessionResults.map { it.mamdaniMedianErrorMeters }.average()
+        val mamModAvgErr = sessionResults.map { it.mamdaniModeErrorMeters }.average()
+        val hybAvgErr = sessionResults.map { it.hybridErrorMeters }.average()
 
         return ExperimentSummaryStats(
             separationMeters = config.separationMeters,
@@ -301,7 +376,16 @@ class ExperimentRunner(
             patternAvgErrorMeters = patAvgErr,
             mamdaniCorrectCount = mamCorrect,
             mamdaniAccuracyPct = (mamCorrect.toDouble() / total) * 100.0,
-            mamdaniAvgErrorMeters = mamAvgErr
+            mamdaniAvgErrorMeters = mamAvgErr,
+            mamdaniMedianCorrectCount = mamMedCorrect,
+            mamdaniMedianAccuracyPct = (mamMedCorrect.toDouble() / total) * 100.0,
+            mamdaniMedianAvgErrorMeters = mamMedAvgErr,
+            mamdaniModeCorrectCount = mamModCorrect,
+            mamdaniModeAccuracyPct = (mamModCorrect.toDouble() / total) * 100.0,
+            mamdaniModeAvgErrorMeters = mamModAvgErr,
+            hybridCorrectCount = hybCorrect,
+            hybridAccuracyPct = (hybCorrect.toDouble() / total) * 100.0,
+            hybridAvgErrorMeters = hybAvgErr
         )
     }
 }

@@ -52,7 +52,22 @@ data class ExperimentIterationResult(
     val mamdaniPredX: Double = 0.0,
     val mamdaniPredY: Double = 0.0,
     val mamdaniErrorMeters: Double = 0.0,
-    val mamdaniCorrect: Boolean = false
+    val mamdaniCorrect: Boolean = false,
+    val mamdaniMedianPredSpot: String = "",
+    val mamdaniMedianPredX: Double = 0.0,
+    val mamdaniMedianPredY: Double = 0.0,
+    val mamdaniMedianErrorMeters: Double = 0.0,
+    val mamdaniMedianCorrect: Boolean = false,
+    val mamdaniModePredSpot: String = "",
+    val mamdaniModePredX: Double = 0.0,
+    val mamdaniModePredY: Double = 0.0,
+    val mamdaniModeErrorMeters: Double = 0.0,
+    val mamdaniModeCorrect: Boolean = false,
+    val hybridPredSpot: String = "",
+    val hybridPredX: Double = 0.0,
+    val hybridPredY: Double = 0.0,
+    val hybridErrorMeters: Double = 0.0,
+    val hybridCorrect: Boolean = false
 ) {
     companion object {
         fun create(
@@ -79,7 +94,19 @@ data class ExperimentIterationResult(
             mamdaniPredSpot: String = "",
             mamdaniPredX: Double = 0.0,
             mamdaniPredY: Double = 0.0,
-            mamdaniErrorMeters: Double = 0.0
+            mamdaniErrorMeters: Double = 0.0,
+            mamdaniMedianPredSpot: String = "",
+            mamdaniMedianPredX: Double = 0.0,
+            mamdaniMedianPredY: Double = 0.0,
+            mamdaniMedianErrorMeters: Double = 0.0,
+            mamdaniModePredSpot: String = "",
+            mamdaniModePredX: Double = 0.0,
+            mamdaniModePredY: Double = 0.0,
+            mamdaniModeErrorMeters: Double = 0.0,
+            hybridPredSpot: String = "",
+            hybridPredX: Double = 0.0,
+            hybridPredY: Double = 0.0,
+            hybridErrorMeters: Double = 0.0
         ): ExperimentIterationResult {
             val ts = System.currentTimeMillis()
             val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
@@ -90,6 +117,9 @@ data class ExperimentIterationResult(
             val fuzzyCorr = actualSpot.trim().equals(fuzzyPredSpot.trim(), ignoreCase = true)
             val patternCorr = patternPredSpot.isNotBlank() && actualSpot.trim().equals(patternPredSpot.trim(), ignoreCase = true)
             val mamdaniCorr = mamdaniPredSpot.isNotBlank() && actualSpot.trim().equals(mamdaniPredSpot.trim(), ignoreCase = true)
+            val mamdaniMedianCorr = mamdaniMedianPredSpot.isNotBlank() && actualSpot.trim().equals(mamdaniMedianPredSpot.trim(), ignoreCase = true)
+            val mamdaniModeCorr = mamdaniModePredSpot.isNotBlank() && actualSpot.trim().equals(mamdaniModePredSpot.trim(), ignoreCase = true)
+            val hybridCorr = hybridPredSpot.isNotBlank() && actualSpot.trim().equals(hybridPredSpot.trim(), ignoreCase = true)
             val sigString = rawSignalsMap.entries.joinToString(";") { "${it.key}=${it.value}" }
 
             val csvLine = StringBuilder().apply {
@@ -122,7 +152,22 @@ data class ExperimentIterationResult(
                 append("${"%.2f".format(Locale.US, mamdaniPredX)},")
                 append("${"%.2f".format(Locale.US, mamdaniPredY)},")
                 append("${"%.3f".format(Locale.US, mamdaniErrorMeters)},")
-                append("${if (mamdaniCorr) 1 else 0}")
+                append("${if (mamdaniCorr) 1 else 0},")
+                append("\"$mamdaniMedianPredSpot\",")
+                append("${"%.2f".format(Locale.US, mamdaniMedianPredX)},")
+                append("${"%.2f".format(Locale.US, mamdaniMedianPredY)},")
+                append("${"%.3f".format(Locale.US, mamdaniMedianErrorMeters)},")
+                append("${if (mamdaniMedianCorr) 1 else 0},")
+                append("\"$mamdaniModePredSpot\",")
+                append("${"%.2f".format(Locale.US, mamdaniModePredX)},")
+                append("${"%.2f".format(Locale.US, mamdaniModePredY)},")
+                append("${"%.3f".format(Locale.US, mamdaniModeErrorMeters)},")
+                append("${if (mamdaniModeCorr) 1 else 0},")
+                append("\"$hybridPredSpot\",")
+                append("${"%.2f".format(Locale.US, hybridPredX)},")
+                append("${"%.2f".format(Locale.US, hybridPredY)},")
+                append("${"%.3f".format(Locale.US, hybridErrorMeters)},")
+                append("${if (hybridCorr) 1 else 0}")
             }.toString()
 
             return ExperimentIterationResult(
@@ -156,14 +201,29 @@ data class ExperimentIterationResult(
                 mamdaniPredX = mamdaniPredX,
                 mamdaniPredY = mamdaniPredY,
                 mamdaniErrorMeters = mamdaniErrorMeters,
-                mamdaniCorrect = mamdaniCorr
+                mamdaniCorrect = mamdaniCorr,
+                mamdaniMedianPredSpot = mamdaniMedianPredSpot,
+                mamdaniMedianPredX = mamdaniMedianPredX,
+                mamdaniMedianPredY = mamdaniMedianPredY,
+                mamdaniMedianErrorMeters = mamdaniMedianErrorMeters,
+                mamdaniMedianCorrect = mamdaniMedianCorr,
+                mamdaniModePredSpot = mamdaniModePredSpot,
+                mamdaniModePredX = mamdaniModePredX,
+                mamdaniModePredY = mamdaniModePredY,
+                mamdaniModeErrorMeters = mamdaniModeErrorMeters,
+                mamdaniModeCorrect = mamdaniModeCorr,
+                hybridPredSpot = hybridPredSpot,
+                hybridPredX = hybridPredX,
+                hybridPredY = hybridPredY,
+                hybridErrorMeters = hybridErrorMeters,
+                hybridCorrect = hybridCorr
             )
         }
     }
 }
 
 /**
- * Aggregated summary statistics for a batch experiment run across all 4 strategies.
+ * Aggregated summary statistics for a batch experiment run across all strategies.
  */
 data class ExperimentSummaryStats(
     val separationMeters: Double,
@@ -181,5 +241,14 @@ data class ExperimentSummaryStats(
     val patternAvgErrorMeters: Double = 0.0,
     val mamdaniCorrectCount: Int = 0,
     val mamdaniAccuracyPct: Double = 0.0,
-    val mamdaniAvgErrorMeters: Double = 0.0
+    val mamdaniAvgErrorMeters: Double = 0.0,
+    val mamdaniMedianCorrectCount: Int = 0,
+    val mamdaniMedianAccuracyPct: Double = 0.0,
+    val mamdaniMedianAvgErrorMeters: Double = 0.0,
+    val mamdaniModeCorrectCount: Int = 0,
+    val mamdaniModeAccuracyPct: Double = 0.0,
+    val mamdaniModeAvgErrorMeters: Double = 0.0,
+    val hybridCorrectCount: Int = 0,
+    val hybridAccuracyPct: Double = 0.0,
+    val hybridAvgErrorMeters: Double = 0.0
 )

@@ -60,6 +60,7 @@ import com.example.wififingerprint.strategy.HybridEnsembleStrategy
 import com.example.wififingerprint.strategy.KnnStrategy
 import com.example.wififingerprint.strategy.LiveQueryScan
 import com.example.wififingerprint.strategy.LocalizationResult
+import com.example.wififingerprint.strategy.MamdaniAggregationMode
 import com.example.wififingerprint.strategy.MamdaniFuzzyStrategy
 import com.example.wififingerprint.strategy.PatternStrategy
 import com.example.wififingerprint.strategy.RawApMeasurement
@@ -182,6 +183,8 @@ class MainActivity : AppCompatActivity() {
     private var lastResFuzzy: LocalizationResult? = null
     private var lastResPattern: LocalizationResult? = null
     private var lastResMamdani: LocalizationResult? = null
+    private var lastResMamdaniMedian: LocalizationResult? = null
+    private var lastResMamdaniMode: LocalizationResult? = null
     private var lastResHybrid: LocalizationResult? = null
     private var lastCalibOffsetDb: Double? = null
 
@@ -269,7 +272,9 @@ class MainActivity : AppCompatActivity() {
     private val knnStrategy = KnnStrategy(3)
     private val fuzzyMatrixStrategy = FuzzyMatrixStrategy()
     private val patternStrategy = PatternStrategy(minSharedAps = 2)
-    private val mamdaniFuzzyStrategy = MamdaniFuzzyStrategy()
+    private val mamdaniMeanStrategy = MamdaniFuzzyStrategy(aggregationMode = MamdaniAggregationMode.MEAN)
+    private val mamdaniFuzzyStrategy = MamdaniFuzzyStrategy(aggregationMode = MamdaniAggregationMode.MEDIAN)
+    private val mamdaniModeStrategy = MamdaniFuzzyStrategy(aggregationMode = MamdaniAggregationMode.MODE)
     private val hybridStrategy = HybridEnsembleStrategy(knnStrategy, mamdaniFuzzyStrategy, patternStrategy)
 
     // Dynamic WakeLock to keep screen on ONLY while surveying
@@ -344,6 +349,8 @@ class MainActivity : AppCompatActivity() {
         val activeSpots = getActiveSurveyDatabase()
         knnStrategy.k = knnK
         hybridStrategy.buildModel(activeSpots)
+        mamdaniMeanStrategy.buildModel(activeSpots)
+        mamdaniModeStrategy.buildModel(activeSpots)
         fuzzyMatrixStrategy.buildModel(activeSpots)
     }
 
@@ -767,14 +774,20 @@ class MainActivity : AppCompatActivity() {
                 evalFuzzyStrategy.buildModel(candidateDatabase)
                 val evalPatternStrategy = PatternStrategy(minSharedAps = 2)
                 evalPatternStrategy.buildModel(candidateDatabase)
-                val evalMamdaniStrategy = MamdaniFuzzyStrategy()
+                val evalMamdaniStrategy = MamdaniFuzzyStrategy(aggregationMode = MamdaniAggregationMode.MEAN)
                 evalMamdaniStrategy.buildModel(candidateDatabase)
-                val evalHybridStrategy = HybridEnsembleStrategy(evalKnnStrategy, evalMamdaniStrategy, evalPatternStrategy)
+                val evalMamdaniMedianStrategy = MamdaniFuzzyStrategy(aggregationMode = MamdaniAggregationMode.MEDIAN)
+                evalMamdaniMedianStrategy.buildModel(candidateDatabase)
+                val evalMamdaniModeStrategy = MamdaniFuzzyStrategy(aggregationMode = MamdaniAggregationMode.MODE)
+                evalMamdaniModeStrategy.buildModel(candidateDatabase)
+                val evalHybridStrategy = HybridEnsembleStrategy(evalKnnStrategy, evalMamdaniMedianStrategy, evalPatternStrategy)
 
                 var knnCorrect = 0
                 var fuzzyCorrect = 0
                 var patternCorrect = 0
                 var mamdaniCorrect = 0
+                var mamdaniMedianCorrect = 0
+                var mamdaniModeCorrect = 0
                 var hybridCorrect = 0
                 for (testScan in testSnapshots) {
                     val query = LiveQueryScan(testScan, bssidToSsidMap)
@@ -782,12 +795,16 @@ class MainActivity : AppCompatActivity() {
                     val fuzzyRes = evalFuzzyStrategy.infer(query)
                     val patternRes = evalPatternStrategy.infer(query)
                     val mamdaniRes = evalMamdaniStrategy.infer(query)
+                    val mamdaniMedianRes = evalMamdaniMedianStrategy.infer(query)
+                    val mamdaniModeRes = evalMamdaniModeStrategy.infer(query)
                     val hybridRes = evalHybridStrategy.infer(query)
 
                     if (knnRes.predictedSpot.equals(spot, ignoreCase = true)) knnCorrect++
                     if (fuzzyRes.predictedSpot.equals(spot, ignoreCase = true)) fuzzyCorrect++
                     if (patternRes.predictedSpot.equals(spot, ignoreCase = true)) patternCorrect++
                     if (mamdaniRes.predictedSpot.equals(spot, ignoreCase = true)) mamdaniCorrect++
+                    if (mamdaniMedianRes.predictedSpot.equals(spot, ignoreCase = true)) mamdaniMedianCorrect++
+                    if (mamdaniModeRes.predictedSpot.equals(spot, ignoreCase = true)) mamdaniModeCorrect++
                     if (hybridRes.predictedSpot.equals(spot, ignoreCase = true)) hybridCorrect++
                 }
 
@@ -795,11 +812,13 @@ class MainActivity : AppCompatActivity() {
                 val fuzzyAcc = if (testScansCount > 0) (fuzzyCorrect.toDouble() / testScansCount) * 100.0 else 100.0
                 val patternAcc = if (testScansCount > 0) (patternCorrect.toDouble() / testScansCount) * 100.0 else 100.0
                 val mamdaniAcc = if (testScansCount > 0) (mamdaniCorrect.toDouble() / testScansCount) * 100.0 else 100.0
+                val mamdaniMedianAcc = if (testScansCount > 0) (mamdaniMedianCorrect.toDouble() / testScansCount) * 100.0 else 100.0
+                val mamdaniModeAcc = if (testScansCount > 0) (mamdaniModeCorrect.toDouble() / testScansCount) * 100.0 else 100.0
                 val hybridAcc = if (testScansCount > 0) (hybridCorrect.toDouble() / testScansCount) * 100.0 else 100.0
 
                 val (selectedLabel, selectedAcc) = when (selectedStrategyMode) {
                     StrategyMode.KNN -> Pair("WKNN", knnAcc)
-                    StrategyMode.MAMDANI -> Pair("Mamdani FIS", mamdaniAcc)
+                    StrategyMode.MAMDANI -> Pair("Mamdani FIS (Median)", mamdaniMedianAcc)
                     StrategyMode.FUZZY_MATRIX -> Pair("Fuzzy Matrix", fuzzyAcc)
                     StrategyMode.PATTERN -> Pair("Pattern", patternAcc)
                     else -> Pair("Smart Hybrid", hybridAcc)
@@ -808,7 +827,7 @@ class MainActivity : AppCompatActivity() {
                 val benchmarkAcc = when (autoCalibStrategy) {
                     "HYBRID" -> hybridAcc
                     "KNN" -> knnAcc
-                    "MAMDANI" -> mamdaniAcc
+                    "MAMDANI" -> mamdaniMedianAcc
                     "FUZZY_MATRIX" -> fuzzyAcc
                     "PATTERN" -> patternAcc
                     else -> selectedAcc
@@ -902,8 +921,8 @@ class MainActivity : AppCompatActivity() {
                     knnAccuracy = knnAcc,
                     fuzzyAccuracy = fuzzyAcc,
                     autoCalibrated = autoCalibStatus,
-                    rawCsvLine = "$timestamp,\"$isoTime\",\"$spot\",$totalScans,$trainScansCount,$testScansCount,${"%.1f".format(Locale.US, knnAcc)},${"%.1f".format(Locale.US, fuzzyAcc)},\"$autoCalibStatus\",${"%.1f".format(Locale.US, mamdaniAcc)},${"%.1f".format(Locale.US, hybridAcc)},\"$selectedLabel\"",
-                    mamdaniAccuracy = mamdaniAcc,
+                    rawCsvLine = "$timestamp,\"$isoTime\",\"$spot\",$totalScans,$trainScansCount,$testScansCount,${"%.1f".format(Locale.US, knnAcc)},${"%.1f".format(Locale.US, fuzzyAcc)},\"$autoCalibStatus\",${"%.1f".format(Locale.US, mamdaniMedianAcc)},${"%.1f".format(Locale.US, hybridAcc)},\"$selectedLabel\"",
+                    mamdaniAccuracy = mamdaniMedianAcc,
                     hybridAccuracy = hybridAcc,
                     selectedEngine = selectedLabel
                 )
@@ -917,7 +936,9 @@ class MainActivity : AppCompatActivity() {
                 log("• Total Scans: $totalScans ($trainScansCount Build / $testScansCount Held-Out Test)\n")
                 log("• Active Engine ($selectedLabel): ${"%.1f".format(Locale.US, selectedAcc)}%\n")
                 log("• WKNN (k=$knnK):           ${"%.1f".format(Locale.US, knnAcc)}% ($knnCorrect/$testScansCount correct)\n")
-                log("• Mamdani FIS:            ${"%.1f".format(Locale.US, mamdaniAcc)}% ($mamdaniCorrect/$testScansCount correct)\n")
+                log("• Mamdani FIS (Mean):     ${"%.1f".format(Locale.US, mamdaniAcc)}% ($mamdaniCorrect/$testScansCount correct)\n")
+                log("• Mamdani FIS (Median):   ${"%.1f".format(Locale.US, mamdaniMedianAcc)}% ($mamdaniMedianCorrect/$testScansCount correct)\n")
+                log("• Mamdani FIS (Mode):     ${"%.1f".format(Locale.US, mamdaniModeAcc)}% ($mamdaniModeCorrect/$testScansCount correct)\n")
                 log("• Smart Hybrid:           ${"%.1f".format(Locale.US, hybridAcc)}% ($hybridCorrect/$testScansCount correct)\n")
                 log("• Fuzzy Matrix (Lab):     ${"%.1f".format(Locale.US, fuzzyAcc)}% ($fuzzyCorrect/$testScansCount correct)\n")
                 log("• Auto-Calibration:       $autoCalibStatus\n")
@@ -935,7 +956,9 @@ class MainActivity : AppCompatActivity() {
                     summaryText.append("Active Engine ($selectedLabel): ${"%.1f".format(Locale.US, selectedAcc)}%\n\n")
                     summaryText.append("3-Way Held-Out Comparison:\n")
                     summaryText.append("• WKNN (k=$knnK): ${"%.1f".format(Locale.US, knnAcc)}% ($knnCorrect/$testScansCount)\n")
-                    summaryText.append("• Mamdani FIS: ${"%.1f".format(Locale.US, mamdaniAcc)}% ($mamdaniCorrect/$testScansCount)\n")
+                    summaryText.append("• Mamdani FIS (Mean): ${"%.1f".format(Locale.US, mamdaniAcc)}% ($mamdaniCorrect/$testScansCount)\n")
+                    summaryText.append("• Mamdani FIS (Median): ${"%.1f".format(Locale.US, mamdaniMedianAcc)}% ($mamdaniMedianCorrect/$testScansCount)\n")
+                    summaryText.append("• Mamdani FIS (Mode): ${"%.1f".format(Locale.US, mamdaniModeAcc)}% ($mamdaniModeCorrect/$testScansCount)\n")
                     summaryText.append("• Smart Hybrid: ${"%.1f".format(Locale.US, hybridAcc)}% ($hybridCorrect/$testScansCount)")
                     if (surveyDatabase.size < 2) {
                         summaryText.append("\n\nℹ️ Note: Only 1 room is mapped so far — add a 2nd room for cross-room validation.")
@@ -1061,7 +1084,9 @@ class MainActivity : AppCompatActivity() {
         val resKnn = knnStrategy.infer(queryForCentroid)
         val resFuzzy = fuzzyMatrixStrategy.infer(queryForCentroid)
         val resPattern = patternStrategy.infer(query)
-        val resMamdani = mamdaniFuzzyStrategy.infer(queryForCentroid)
+        val resMamdani = mamdaniMeanStrategy.infer(queryForCentroid)
+        val resMamdaniMedian = mamdaniFuzzyStrategy.infer(queryForCentroid)
+        val resMamdaniMode = mamdaniModeStrategy.infer(queryForCentroid)
         val resHybrid = hybridStrategy.infer(queryForCentroid)
 
         lastLocateQuery = query
@@ -1069,6 +1094,8 @@ class MainActivity : AppCompatActivity() {
         lastResFuzzy = resFuzzy
         lastResPattern = resPattern
         lastResMamdani = resMamdani
+        lastResMamdaniMedian = resMamdaniMedian
+        lastResMamdaniMode = resMamdaniMode
         lastResHybrid = resHybrid
         lastCalibOffsetDb = calib?.offsetDb
 
@@ -1094,8 +1121,9 @@ class MainActivity : AppCompatActivity() {
             }
 
             StrategyMode.MAMDANI -> {
-                log(resMamdani.logOutput)
-                updateHeroLocationUi(resMamdani, mamdaniFuzzyStrategy.lastEstimatedCoords, query.readings.size, isHybrid = false)
+                log(resMamdaniMedian.logOutput)
+                log("   ↳ Mamdani FIS (Mean): ${resMamdani.predictedSpot ?: "None"} | Mamdani FIS (Mode): ${resMamdaniMode.predictedSpot ?: "None"}\n")
+                updateHeroLocationUi(resMamdaniMedian, mamdaniFuzzyStrategy.lastEstimatedCoords, query.readings.size, isHybrid = false)
             }
 
             StrategyMode.BOTH -> {
@@ -1138,6 +1166,8 @@ class MainActivity : AppCompatActivity() {
                 val fuzzyWinner = resFuzzy.predictedSpot ?: "None"
                 val patternWinner = resPattern.predictedSpot ?: "None"
                 val mamdaniWinner = resMamdani.predictedSpot ?: "None"
+                val mamdaniMedianWinner = resMamdaniMedian.predictedSpot ?: "None"
+                val mamdaniModeWinner = resMamdaniMode.predictedSpot ?: "None"
 
                 val summary = StringBuilder()
                 summary.append("\n========================================\n")
@@ -1147,11 +1177,15 @@ class MainActivity : AppCompatActivity() {
                 val fuzzyMargin = if (resFuzzy.confidenceMargin != null) " (Winning Margin: +${"%.4f".format(resFuzzy.confidenceMargin)})" else ""
                 val patMargin = if (resPattern.confidenceMargin != null) " (Separation: ${"%.2f".format(resPattern.confidenceMargin)} dB)" else ""
                 val mamMargin = if (resMamdani.confidenceMargin != null) " (Margin: +${"%.4f".format(resMamdani.confidenceMargin)})" else ""
+                val mamMedMargin = if (resMamdaniMedian.confidenceMargin != null) " (Margin: +${"%.4f".format(resMamdaniMedian.confidenceMargin)})" else ""
+                val mamModMargin = if (resMamdaniMode.confidenceMargin != null) " (Margin: +${"%.4f".format(resMamdaniMode.confidenceMargin)})" else ""
 
-                summary.append("• Strategy 1 (k-NN):         $knnWinner$knnGap\n")
-                summary.append("• Strategy 2 (Fuzzy Matrix): $fuzzyWinner$fuzzyMargin\n")
-                summary.append("• Strategy 3 (Cross Pattern):$patternWinner$patMargin\n")
-                summary.append("• Strategy 4 (Mamdani FIS):  $mamdaniWinner$mamMargin\n\n")
+                summary.append("• Strategy 1 (k-NN):                $knnWinner$knnGap\n")
+                summary.append("• Strategy 2 (Fuzzy Matrix):        $fuzzyWinner$fuzzyMargin\n")
+                summary.append("• Strategy 3 (Cross Pattern):       $patternWinner$patMargin\n")
+                summary.append("• Strategy 4 (Mamdani FIS [Mean]):  $mamdaniWinner$mamMargin\n")
+                summary.append("• Strategy 4 (Mamdani FIS [Median]):$mamdaniMedianWinner$mamMedMargin\n")
+                summary.append("• Strategy 4 (Mamdani FIS [Mode]):  $mamdaniModeWinner$mamModMargin\n\n")
 
                 val allAgree = (knnWinner == fuzzyWinner && fuzzyWinner == patternWinner && patternWinner == mamdaniWinner)
                 if (allAgree) {
@@ -1166,7 +1200,7 @@ class MainActivity : AppCompatActivity() {
 
         // In Lab Mode, open validation feedback immediately; in Consumer Mode, show non-intrusive "Wrong room?" button
         if (::containerLab.isInitialized && containerLab.visibility == View.VISIBLE) {
-            showFeedbackDialog(query, resKnn, resFuzzy, resPattern, resMamdani, calib?.offsetDb)
+            showFeedbackDialog(query, resKnn, resFuzzy, resPattern, resMamdani, calib?.offsetDb, resMamdaniMedian, resMamdaniMode)
         }
     }
 
@@ -1180,7 +1214,9 @@ class MainActivity : AppCompatActivity() {
         resFuzzy: LocalizationResult,
         resPattern: LocalizationResult,
         resMamdani: LocalizationResult,
-        calibOffsetDb: Double? = null
+        calibOffsetDb: Double? = null,
+        resMamdaniMedian: LocalizationResult? = lastResMamdaniMedian,
+        resMamdaniMode: LocalizationResult? = lastResMamdaniMode
     ) {
         val spotNames = getActiveSurveyDatabase().map { it.spotLabel }.distinct().sorted()
         if (spotNames.isEmpty()) return
@@ -1189,6 +1225,8 @@ class MainActivity : AppCompatActivity() {
         val fuzzyWinner = resFuzzy.predictedSpot ?: "None"
         val patternWinner = resPattern.predictedSpot ?: "None"
         val mamdaniWinner = resMamdani.predictedSpot ?: "None"
+        val mamdaniMedianWinner = resMamdaniMedian?.predictedSpot ?: "None"
+        val mamdaniModeWinner = resMamdaniMode?.predictedSpot ?: "None"
 
         val dialogView = layoutInflater.inflate(R.layout.dialog_feedback, null, false)
         val tvSummary = dialogView.findViewById<TextView>(R.id.tvFeedbackSummary)
@@ -1202,7 +1240,7 @@ class MainActivity : AppCompatActivity() {
             StrategyMode.HYBRID -> hybridWinner
             StrategyMode.PATTERN -> patternWinner
             StrategyMode.KNN -> knnWinner
-            StrategyMode.MAMDANI -> mamdaniWinner
+            StrategyMode.MAMDANI -> mamdaniMedianWinner
             else -> if (spotNames.contains(fuzzyWinner)) fuzzyWinner else patternWinner
         }
         val defaultSelection = if (spotNames.contains(preferredWinner)) preferredWinner else spotNames.first()
@@ -1215,12 +1253,16 @@ class MainActivity : AppCompatActivity() {
         val fuzzyMarginStr = if (resFuzzy.confidenceMargin != null) " (Margin: +${"%.4f".format(resFuzzy.confidenceMargin)})" else ""
         val patMarginStr = if (resPattern.confidenceMargin != null) " (Sep: ${"%.2f".format(resPattern.confidenceMargin)} dB)" else ""
         val mamMarginStr = if (resMamdani.confidenceMargin != null) " (Margin: +${"%.4f".format(resMamdani.confidenceMargin)})" else ""
+        val mamMedMarginStr = if (resMamdaniMedian?.confidenceMargin != null) " (Margin: +${"%.4f".format(resMamdaniMedian.confidenceMargin)})" else ""
+        val mamModMarginStr = if (resMamdaniMode?.confidenceMargin != null) " (Margin: +${"%.4f".format(resMamdaniMode.confidenceMargin)})" else ""
 
         tvSummary.text = "Inference Predictions:\n" +
                 "• Strategy 1 (k-NN): $knnWinner$knnGapStr\n" +
                 "• Strategy 2 (Fuzzy Matrix): $fuzzyWinner$fuzzyMarginStr\n" +
                 "• Strategy 3 (Pattern): $patternWinner$patMarginStr\n" +
-                "• Strategy 4 (Mamdani FIS): $mamdaniWinner$mamMarginStr\n\n" +
+                "• Strategy 4 (Mamdani FIS [Mean]): $mamdaniWinner$mamMarginStr\n" +
+                "• Strategy 4 (Mamdani FIS [Median]): $mamdaniMedianWinner$mamMedMarginStr\n" +
+                "• Strategy 4 (Mamdani FIS [Mode]): $mamdaniModeWinner$mamModMarginStr\n\n" +
                 "Please select your ACTUAL current location to evaluate and persist accuracy:"
 
         androidx.appcompat.app.AlertDialog.Builder(this)
@@ -1232,8 +1274,10 @@ class MainActivity : AppCompatActivity() {
                 val isFuzzyCorrect = actualSpot.equals(fuzzyWinner, ignoreCase = true)
                 val isPatternCorrect = actualSpot.equals(patternWinner, ignoreCase = true)
                 val isMamdaniCorrect = actualSpot.equals(mamdaniWinner, ignoreCase = true)
+                val isMamdaniMedianCorrect = actualSpot.equals(mamdaniMedianWinner, ignoreCase = true)
+                val isMamdaniModeCorrect = actualSpot.equals(mamdaniModeWinner, ignoreCase = true)
 
-                saveEvaluationRecord(actualSpot, resKnn, resFuzzy, resPattern, resMamdani, query, calibOffsetDb)
+                saveEvaluationRecord(actualSpot, resKnn, resFuzzy, resPattern, resMamdani, query, calibOffsetDb, resMamdaniMedian, resMamdaniMode)
                 if (historyAdapter != null) {
                     refreshHistoryView()
                 }
@@ -1252,7 +1296,9 @@ class MainActivity : AppCompatActivity() {
                 feedbackMsg.append("• Strategy 1 (k-NN):    $knnWinner -> ${if (isKnnCorrect) "✅ CORRECT" else "❌ WRONG"}$knnErrStr\n")
                 feedbackMsg.append("• Strategy 2 (Matrix):  $fuzzyWinner -> ${if (isFuzzyCorrect) "✅ CORRECT" else "❌ WRONG"}$fuzzyErrStr\n")
                 feedbackMsg.append("• Strategy 3 (Pattern): $patternWinner -> ${if (isPatternCorrect) "✅ CORRECT" else "❌ WRONG"}\n")
-                feedbackMsg.append("• Strategy 4 (Mamdani): $mamdaniWinner -> ${if (isMamdaniCorrect) "✅ CORRECT" else "❌ WRONG"}$mamdaniErrStr\n")
+                feedbackMsg.append("• Strategy 4 (Mamdani [Mean]):   $mamdaniWinner -> ${if (isMamdaniCorrect) "✅ CORRECT" else "❌ WRONG"}$mamdaniErrStr\n")
+                feedbackMsg.append("• Strategy 4 (Mamdani [Median]): $mamdaniMedianWinner -> ${if (isMamdaniMedianCorrect) "✅ CORRECT" else "❌ WRONG"}\n")
+                feedbackMsg.append("• Strategy 4 (Mamdani [Mode]):   $mamdaniModeWinner -> ${if (isMamdaniModeCorrect) "✅ CORRECT" else "❌ WRONG"}\n")
                 if (calibOffsetDb != null) {
                     val sign = if (calibOffsetDb >= 0) "+" else ""
                     feedbackMsg.append("• Antenna Offset:       $sign${"%.1f".format(Locale.US, calibOffsetDb)} dB\n")
@@ -1268,7 +1314,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Appends validation result to localization_feedback.csv using the 20-column format.
+     * Appends validation result to localization_feedback.csv using the 26-column format.
      */
     private fun saveEvaluationRecord(
         actualSpot: String,
@@ -1277,7 +1323,9 @@ class MainActivity : AppCompatActivity() {
         resPattern: LocalizationResult,
         resMamdani: LocalizationResult,
         query: LiveQueryScan,
-        calibOffsetDb: Double?
+        calibOffsetDb: Double?,
+        resMamdaniMedian: LocalizationResult? = null,
+        resMamdaniMode: LocalizationResult? = null
     ) {
         try {
             val file = File(getExternalFilesDir(null), FEEDBACK_CSV_NAME)
@@ -1302,6 +1350,14 @@ class MainActivity : AppCompatActivity() {
             val mamdaniPred = resMamdani.predictedSpot ?: "None"
             val mamdaniCorrect = mamdaniPred.equals(actualSpot, ignoreCase = true)
             val mamdaniMargin = resMamdani.confidenceMargin ?: 0.0
+
+            val mamdaniMedianPred = resMamdaniMedian?.predictedSpot ?: ""
+            val mamdaniMedianCorrect = mamdaniMedianPred.isNotBlank() && mamdaniMedianPred.equals(actualSpot, ignoreCase = true)
+            val mamdaniMedianMargin = resMamdaniMedian?.confidenceMargin ?: 0.0
+
+            val mamdaniModePred = resMamdaniMode?.predictedSpot ?: ""
+            val mamdaniModeCorrect = mamdaniModePred.isNotBlank() && mamdaniModePred.equals(actualSpot, ignoreCase = true)
+            val mamdaniModeMargin = resMamdaniMode?.confidenceMargin ?: 0.0
 
             val queryStr = query.readings.entries.joinToString(";") { "${it.key}:${it.value}" }
 
@@ -1331,7 +1387,13 @@ class MainActivity : AppCompatActivity() {
                 calibOffsetDb = calibOffsetDb,
                 mamdaniPredicted = mamdaniPred,
                 mamdaniCorrect = mamdaniCorrect,
-                mamdaniMargin = mamdaniMargin
+                mamdaniMargin = mamdaniMargin,
+                mamdaniMedianPredicted = mamdaniMedianPred,
+                mamdaniMedianCorrect = mamdaniMedianCorrect,
+                mamdaniMedianMargin = mamdaniMedianMargin,
+                mamdaniModePredicted = mamdaniModePred,
+                mamdaniModeCorrect = mamdaniModeCorrect,
+                mamdaniModeMargin = mamdaniModeMargin
             )
 
             FeedbackCsv.append(file, record)
@@ -1449,16 +1511,30 @@ class MainActivity : AppCompatActivity() {
             val fuzzyCorrectCount = records.count { it.fuzzyCorrect }
             val patCorrectCount = records.count { it.patternCorrect }
             val mamRecords = records.filter { it.mamdaniPredicted.isNotBlank() }
+            val mamMedRecords = records.filter { it.mamdaniMedianPredicted.isNotBlank() }
+            val mamModRecords = records.filter { it.mamdaniModePredicted.isNotBlank() }
             val knnPct = (knnCorrectCount.toDouble() / count * 100).toInt()
             val fuzzyPct = (fuzzyCorrectCount.toDouble() / count * 100).toInt()
             val patPct = (patCorrectCount.toDouble() / count * 100).toInt()
             val mamPart = if (mamRecords.isNotEmpty()) {
                 val mamPct = (mamRecords.count { it.mamdaniCorrect }.toDouble() / mamRecords.size * 100).toInt()
-                " | Mamdani: $mamPct%"
+                " | M(Mean): $mamPct%"
             } else {
                 ""
             }
-            tvHistoryStats.text = "Records: $count | k-NN: $knnPct% | Matrix: $fuzzyPct% | Pat: $patPct%$mamPart"
+            val mamMedPart = if (mamMedRecords.isNotEmpty()) {
+                val medPct = (mamMedRecords.count { it.mamdaniMedianCorrect }.toDouble() / mamMedRecords.size * 100).toInt()
+                " | M(Med): $medPct%"
+            } else {
+                ""
+            }
+            val mamModPart = if (mamModRecords.isNotEmpty()) {
+                val modPct = (mamModRecords.count { it.mamdaniModeCorrect }.toDouble() / mamModRecords.size * 100).toInt()
+                " | M(Mode): $modPct%"
+            } else {
+                ""
+            }
+            tvHistoryStats.text = "Records: $count | k-NN: $knnPct% | Matrix: $fuzzyPct% | Pat: $patPct%$mamPart$mamMedPart$mamModPart"
         }
     }
 
@@ -2261,7 +2337,10 @@ class MainActivity : AppCompatActivity() {
             fuzzyMatrixStrategy = fuzzyMatrixStrategy,
             csvManager = experimentCsvManager,
             patternStrategy = patternStrategy,
-            mamdaniFuzzyStrategy = mamdaniFuzzyStrategy,
+            mamdaniFuzzyStrategy = mamdaniMeanStrategy,
+            mamdaniMedianStrategy = mamdaniFuzzyStrategy,
+            mamdaniModeStrategy = mamdaniModeStrategy,
+            hybridStrategy = hybridStrategy,
             listener = object : ExperimentListener {
                 override fun onScanProgress(trialIndex: Int, totalTrials: Int, scanIndex: Int, totalScans: Int) {
                     runOnUiThread {
@@ -2387,7 +2466,7 @@ class MainActivity : AppCompatActivity() {
             val rP = lastResPattern
             val rM = lastResMamdani
             if (q != null && rK != null && rF != null && rP != null && rM != null) {
-                showFeedbackDialog(q, rK, rF, rP, rM, lastCalibOffsetDb)
+                showFeedbackDialog(q, rK, rF, rP, rM, lastCalibOffsetDb, lastResMamdaniMedian, lastResMamdaniMode)
             }
         }
 

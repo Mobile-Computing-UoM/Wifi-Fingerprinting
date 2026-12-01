@@ -28,12 +28,18 @@ data class FeedbackHistoryRecord(
     val rawCsvLine: String = "",
     val mamdaniPredicted: String = "",
     val mamdaniCorrect: Boolean = false,
-    val mamdaniMargin: Double = 0.0
+    val mamdaniMargin: Double = 0.0,
+    val mamdaniMedianPredicted: String = "",
+    val mamdaniMedianCorrect: Boolean = false,
+    val mamdaniMedianMargin: Double = 0.0,
+    val mamdaniModePredicted: String = "",
+    val mamdaniModeCorrect: Boolean = false,
+    val mamdaniModeMargin: Double = 0.0
 )
 
 object FeedbackCsv {
 
-    const val HEADER = "timestamp_ms,iso_time,actual_spot,knn_predicted,knn_correct,knn_margin,fuzzy_predicted,fuzzy_correct,fuzzy_margin,query_signals,pattern_predicted,pattern_correct,pattern_margin,map_source,ref_device_model,locate_device_model,calib_offset_db,mamdani_predicted,mamdani_correct,mamdani_margin"
+    const val HEADER = "timestamp_ms,iso_time,actual_spot,knn_predicted,knn_correct,knn_margin,fuzzy_predicted,fuzzy_correct,fuzzy_margin,query_signals,pattern_predicted,pattern_correct,pattern_margin,map_source,ref_device_model,locate_device_model,calib_offset_db,mamdani_predicted,mamdani_correct,mamdani_margin,mamdani_median_predicted,mamdani_median_correct,mamdani_median_margin,mamdani_mode_predicted,mamdani_mode_correct,mamdani_mode_margin"
 
     /**
      * Parses a CSV line safely respecting quotation marks around fields.
@@ -90,7 +96,7 @@ object FeedbackCsv {
         val locateDeviceModel = parts.getOrNull(15)?.trim() ?: ""
         val calibOffsetDb = parts.getOrNull(16)?.trim()?.toDoubleOrNull()
 
-        // Extended Mamdani FIS columns (indices 17..19, backward-compatible)
+        // Extended Mamdani FIS (Mean) columns (indices 17..19, backward-compatible)
         val mamdaniPredicted = parts.getOrNull(17)?.trim() ?: ""
         val mamdaniCorrect = if (parts.size > 18) {
             (parts[18] == "1" || parts[18].equals("true", ignoreCase = true))
@@ -98,6 +104,23 @@ object FeedbackCsv {
             mamdaniPredicted.isNotBlank() && mamdaniPredicted.equals(actualSpot, ignoreCase = true)
         }
         val mamdaniMargin = parts.getOrNull(19)?.toDoubleOrNull() ?: 0.0
+
+        // Extended Mamdani FIS (Median & Mode) columns (indices 20..25, backward-compatible)
+        val mamdaniMedianPredicted = parts.getOrNull(20)?.trim() ?: ""
+        val mamdaniMedianCorrect = if (parts.size > 21) {
+            (parts[21] == "1" || parts[21].equals("true", ignoreCase = true))
+        } else {
+            mamdaniMedianPredicted.isNotBlank() && mamdaniMedianPredicted.equals(actualSpot, ignoreCase = true)
+        }
+        val mamdaniMedianMargin = parts.getOrNull(22)?.toDoubleOrNull() ?: 0.0
+
+        val mamdaniModePredicted = parts.getOrNull(23)?.trim() ?: ""
+        val mamdaniModeCorrect = if (parts.size > 24) {
+            (parts[24] == "1" || parts[24].equals("true", ignoreCase = true))
+        } else {
+            mamdaniModePredicted.isNotBlank() && mamdaniModePredicted.equals(actualSpot, ignoreCase = true)
+        }
+        val mamdaniModeMargin = parts.getOrNull(25)?.toDoubleOrNull() ?: 0.0
 
         return FeedbackHistoryRecord(
             timestampMs = timestampMs,
@@ -120,18 +143,26 @@ object FeedbackCsv {
             rawCsvLine = trimmed,
             mamdaniPredicted = mamdaniPredicted,
             mamdaniCorrect = mamdaniCorrect,
-            mamdaniMargin = mamdaniMargin
+            mamdaniMargin = mamdaniMargin,
+            mamdaniMedianPredicted = mamdaniMedianPredicted,
+            mamdaniMedianCorrect = mamdaniMedianCorrect,
+            mamdaniMedianMargin = mamdaniMedianMargin,
+            mamdaniModePredicted = mamdaniModePredicted,
+            mamdaniModeCorrect = mamdaniModeCorrect,
+            mamdaniModeMargin = mamdaniModeMargin
         )
     }
 
     /**
-     * Serializes a FeedbackHistoryRecord into a CSV line conforming to the 20-column format.
+     * Serializes a FeedbackHistoryRecord into a CSV line conforming to the 26-column format.
      */
     fun serialize(record: FeedbackHistoryRecord): String {
         val knnCorrectInt = if (record.knnCorrect) 1 else 0
         val fuzzyCorrectInt = if (record.fuzzyCorrect) 1 else 0
         val patternCorrectInt = if (record.patternCorrect) 1 else 0
         val mamdaniCorrectInt = if (record.mamdaniCorrect) 1 else 0
+        val mamdaniMedianCorrectInt = if (record.mamdaniMedianCorrect) 1 else 0
+        val mamdaniModeCorrectInt = if (record.mamdaniModeCorrect) 1 else 0
         val calibStr = record.calibOffsetDb?.let { "%.2f".format(java.util.Locale.US, it) } ?: ""
 
         return "${record.timestampMs},${record.isoTime},${record.actualSpot}," +
@@ -141,7 +172,9 @@ object FeedbackCsv {
                 "${record.patternPredicted},$patternCorrectInt,${record.patternMargin}," +
                 "${record.mapSource},${record.refDeviceModel},${record.locateDeviceModel}," +
                 "$calibStr," +
-                "${record.mamdaniPredicted},$mamdaniCorrectInt,${record.mamdaniMargin}"
+                "${record.mamdaniPredicted},$mamdaniCorrectInt,${record.mamdaniMargin}," +
+                "${record.mamdaniMedianPredicted},$mamdaniMedianCorrectInt,${record.mamdaniMedianMargin}," +
+                "${record.mamdaniModePredicted},$mamdaniModeCorrectInt,${record.mamdaniModeMargin}"
     }
 
     /**

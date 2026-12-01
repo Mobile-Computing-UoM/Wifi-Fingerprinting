@@ -11,7 +11,7 @@ class ExperimentCsvManager(private val context: Context) {
 
     companion object {
         const val EXPERIMENT_CSV_FILE_NAME = "experiment_results.csv"
-        const val CSV_HEADER = "timestamp_ms,iso_time,separation_m,trial_idx,total_trials,locate_n,actual_spot,actual_x,actual_y,knn_pred_spot,knn_pred_x,knn_pred_y,knn_error_m,knn_correct,fuzzy_pred_spot,fuzzy_pred_x,fuzzy_pred_y,fuzzy_error_m,fuzzy_correct,raw_signals,pattern_pred_spot,pattern_pred_x,pattern_pred_y,pattern_error_m,pattern_correct,mamdani_pred_spot,mamdani_pred_x,mamdani_pred_y,mamdani_error_m,mamdani_correct"
+        const val CSV_HEADER = "timestamp_ms,iso_time,separation_m,trial_idx,total_trials,locate_n,actual_spot,actual_x,actual_y,knn_pred_spot,knn_pred_x,knn_pred_y,knn_error_m,knn_correct,fuzzy_pred_spot,fuzzy_pred_x,fuzzy_pred_y,fuzzy_error_m,fuzzy_correct,raw_signals,pattern_pred_spot,pattern_pred_x,pattern_pred_y,pattern_error_m,pattern_correct,mamdani_pred_spot,mamdani_pred_x,mamdani_pred_y,mamdani_error_m,mamdani_correct,mamdani_median_pred_spot,mamdani_median_pred_x,mamdani_median_pred_y,mamdani_median_error_m,mamdani_median_correct,mamdani_mode_pred_spot,mamdani_mode_pred_x,mamdani_mode_pred_y,mamdani_mode_error_m,mamdani_mode_correct,hybrid_pred_spot,hybrid_pred_x,hybrid_pred_y,hybrid_error_m,hybrid_correct"
 
         /**
          * Parses a CSV line safely respecting quotation marks around fields.
@@ -74,6 +74,25 @@ class ExperimentCsvManager(private val context: Context) {
             val mamErr = if (parts.size > 28) parts[28].toDoubleOrNull() ?: 0.0 else 0.0
             val mamCorr = if (parts.size > 29) (parts[29] == "1" || parts[29].equals("true", ignoreCase = true)) else false
 
+            // Extended Mamdani Median, Mode & Hybrid columns (indices 30..44, backward-compatible)
+            val mamMedSpot = if (parts.size > 30) parts[30] else ""
+            val mamMedX = if (parts.size > 31) parts[31].toDoubleOrNull() ?: 0.0 else 0.0
+            val mamMedY = if (parts.size > 32) parts[32].toDoubleOrNull() ?: 0.0 else 0.0
+            val mamMedErr = if (parts.size > 33) parts[33].toDoubleOrNull() ?: 0.0 else 0.0
+            val mamMedCorr = if (parts.size > 34) (parts[34] == "1" || parts[34].equals("true", ignoreCase = true)) else false
+
+            val mamModSpot = if (parts.size > 35) parts[35] else ""
+            val mamModX = if (parts.size > 36) parts[36].toDoubleOrNull() ?: 0.0 else 0.0
+            val mamModY = if (parts.size > 37) parts[37].toDoubleOrNull() ?: 0.0 else 0.0
+            val mamModErr = if (parts.size > 38) parts[38].toDoubleOrNull() ?: 0.0 else 0.0
+            val mamModCorr = if (parts.size > 39) (parts[39] == "1" || parts[39].equals("true", ignoreCase = true)) else false
+
+            val hybSpot = if (parts.size > 40) parts[40] else ""
+            val hybX = if (parts.size > 41) parts[41].toDoubleOrNull() ?: 0.0 else 0.0
+            val hybY = if (parts.size > 42) parts[42].toDoubleOrNull() ?: 0.0 else 0.0
+            val hybErr = if (parts.size > 43) parts[43].toDoubleOrNull() ?: 0.0 else 0.0
+            val hybCorr = if (parts.size > 44) (parts[44] == "1" || parts[44].equals("true", ignoreCase = true)) else false
+
             return ExperimentIterationResult(
                 timestampMs = ts,
                 isoTime = iso,
@@ -105,7 +124,22 @@ class ExperimentCsvManager(private val context: Context) {
                 mamdaniPredX = mamX,
                 mamdaniPredY = mamY,
                 mamdaniErrorMeters = mamErr,
-                mamdaniCorrect = mamCorr
+                mamdaniCorrect = mamCorr,
+                mamdaniMedianPredSpot = mamMedSpot,
+                mamdaniMedianPredX = mamMedX,
+                mamdaniMedianPredY = mamMedY,
+                mamdaniMedianErrorMeters = mamMedErr,
+                mamdaniMedianCorrect = mamMedCorr,
+                mamdaniModePredSpot = mamModSpot,
+                mamdaniModePredX = mamModX,
+                mamdaniModePredY = mamModY,
+                mamdaniModeErrorMeters = mamModErr,
+                mamdaniModeCorrect = mamModCorr,
+                hybridPredSpot = hybSpot,
+                hybridPredX = hybX,
+                hybridPredY = hybY,
+                hybridErrorMeters = hybErr,
+                hybridCorrect = hybCorr
             )
         }
     }

@@ -108,11 +108,21 @@ data class MamdaniRule(
 }
 
 /**
+ * Rule-extraction aggregation method applied over an AP's raw survey RSSI samples.
+ */
+enum class MamdaniAggregationMode(val displayLabel: String) {
+    MEAN("Mean"),
+    MEDIAN("Median"),
+    MODE("Mode")
+}
+
+/**
  * Strategy 4: Textbook Mamdani Fuzzy Inference System (FIS).
  *
  * Implements the complete 5-stage Mamdani pipeline:
  *  1. Fuzzification: Crisp RSSI (dBm) -> Linguistic Fuzzy Sets (UNHEARD, VERY_WEAK, WEAK, MODERATE, STRONG).
- *  2. Rule Base Generation: Automatically extracts human-readable IF-THEN rules from survey spots.
+ *  2. Rule Base Generation: Automatically extracts human-readable IF-THEN rules from survey spots
+ *     using Mean membership, Median RSSI, or Mode RSSI aggregation.
  *  3. Inference (Rule Evaluation): Mamdani Min t-norm (with soft-AND compensatory fallback if all strict mins are 0).
  *  4. Implication & Aggregation: Min-clipping of triangular spatial output fuzzy sets + Max-union aggregation
  *     over continuous X and Y coordinate domains.
@@ -120,11 +130,12 @@ data class MamdaniRule(
  */
 class MamdaniFuzzyStrategy(
     private val outputSpreadMeters: Double = 2.0,
-    private val gridStepMeters: Double = 0.1
+    private val gridStepMeters: Double = 0.1,
+    val aggregationMode: MamdaniAggregationMode = MamdaniAggregationMode.MEDIAN
 ) : LocalizationStrategy {
 
-    override val name: String = "Strategy 4: Mamdani Fuzzy System (FIS)"
-    override val shortCode: String = "MamdaniFIS"
+    override val name: String = "Strategy 4: Mamdani FIS (${aggregationMode.displayLabel})"
+    override val shortCode: String = "Mamdani(${aggregationMode.displayLabel})"
 
     private val rules = mutableListOf<MamdaniRule>()
     private val allKnownAps = mutableSetOf<String>()
@@ -185,13 +196,7 @@ class MamdaniFuzzyStrategy(
                     if (presenceRate < 0.20) {
                         antecedents.add(MamdaniAntecedent(bssid, ssid, FuzzyRssiTerm.UNHEARD, presenceRate))
                     } else {
-                        // Pick the linguistic term with the highest average membership over raw survey readings
-                        val bestTerm = FuzzyRssiTerm.entries
-                            .filter { it != FuzzyRssiTerm.UNHEARD }
-                            .maxByOrNull { term ->
-                                m.rawReadings.map { term.membership(it) }.average()
-                            } ?: FuzzyRssiTerm.dominantTerm(m.avgRssi)
-
+                        val bestTerm = selectTermForReadings(m.rawReadings, m.avgRssi)
                         antecedents.add(MamdaniAntecedent(bssid, ssid, bestTerm, presenceRate))
                     }
                 } else {
@@ -211,6 +216,45 @@ class MamdaniFuzzyStrategy(
                     antecedents = orderedAntecedents
                 )
             )
+        }
+    }
+
+    private fun selectTermForReadings(rawReadings: List<Int>, fallbackAvgRssi: Int): FuzzyRssiTerm {
+        if (rawReadings.isEmpty()) {
+            return FuzzyRssiTerm.dominantTerm(fallbackAvgRssi)
+        }
+        val activeTerms = FuzzyRssiTerm.entries.filter { it != FuzzyRssiTerm.UNHEARD }
+        return when (aggregationMode) {
+            MamdaniAggregationMode.MEAN -> {
+                activeTerms.maxByOrNull { term ->
+                    rawReadings.map { term.membership(it) }.average()
+                } ?: FuzzyRssiTerm.dominantTerm(fallbackAvgRssi)
+            }
+            MamdaniAggregationMode.MEDIAN -> {
+                val sorted = rawReadings.sorted()
+                val n = sorted.size
+                val medianRssi = if (n % 2 == 1) {
+                    sorted[n / 2]
+                } else {
+                    ((sorted[n / 2 - 1] + sorted[n / 2]) / 2.0).toInt()
+                }
+                activeTerms.maxByOrNull { it.membership(medianRssi) }
+                    ?: FuzzyRssiTerm.dominantTerm(medianRssi)
+            }
+            MamdaniAggregationMode.MODE -> {
+                val sorted = rawReadings.sorted()
+                val medianRssi = sorted[sorted.size / 2]
+                val freq = rawReadings.groupingBy { it }.eachCount()
+                val modeRssi = freq.entries
+                    .sortedWith(
+                        compareByDescending<Map.Entry<Int, Int>> { it.value }
+                            .thenBy { abs(it.key - medianRssi) }
+                            .thenByDescending { it.key }
+                    )
+                    .first().key
+                activeTerms.maxByOrNull { it.membership(modeRssi) }
+                    ?: FuzzyRssiTerm.dominantTerm(modeRssi)
+            }
         }
     }
 
@@ -435,6 +479,7 @@ class MamdaniFuzzyStrategy(
         sb.append("  • GOOD:           [-66, -60, -54] dBm\n")
         sb.append("  • STRONG:         [-60, -54, -48] dBm\n")
         sb.append("  • VERY_STRONG:    [-54, -48, 0] dBm\n")
+        sb.append("Aggregation: ${aggregationMode.displayLabel}\n")
         sb.append("Inference:   Mamdani Min-Implication / Max-Aggregation\n")
         sb.append("Defuzzifier: Center of Gravity (COG / Centroid)\n")
         sb.append("Total Rules: ${rules.size} (1 per surveyed spot)\n")

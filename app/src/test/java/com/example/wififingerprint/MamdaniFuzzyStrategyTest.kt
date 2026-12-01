@@ -2,6 +2,7 @@ package com.example.wififingerprint
 
 import com.example.wififingerprint.strategy.FuzzyRssiTerm
 import com.example.wififingerprint.strategy.LiveQueryScan
+import com.example.wififingerprint.strategy.MamdaniAggregationMode
 import com.example.wififingerprint.strategy.MamdaniFuzzyStrategy
 import com.example.wififingerprint.strategy.RawApMeasurement
 import com.example.wififingerprint.strategy.RawSurveySpot
@@ -136,5 +137,51 @@ class MamdaniFuzzyStrategyTest {
         assertNotNull(res.predictedSpot)
         assertEquals("S1", res.predictedSpot)
         assertTrue(strategy.getFormattedRuleBase().contains("MAMDANI FUZZY INFERENCE SYSTEM"))
+    }
+
+    @Test
+    fun mamdaniAggregationModesCompareMeanMedianAndMode() {
+        // Skewed / bimodal samples for S1 AP1:
+        // Cluster around -54 (STRONG) + scattered weaker values (-72, -73, -74, -84, -85)
+        // Plus one duplicate at -60 (GOOD) -> let's craft a dataset where Mean, Median, and Mode diverge cleanly:
+        // Mode = -48 (VERY_STRONG, count 3)
+        // Median = -60 (GOOD, middle element of 9 sorted values)
+        // Mean membership favors STRONG (-54) because 4 values cluster at -54/-55/-53/-52? Wait:
+        // Let's use 11 readings: [-48, -48, -48, -54, -55, -60, -61, -72, -78, -84, -90]
+        //   - Mode = -48 -> VERY_STRONG
+        //   - Median (index 5) = -60 -> GOOD
+        //   - Mean membership: VERY_STRONG gets 3*1.0 + 1*0.0 = 3.0; STRONG gets 1*1.0 + 1*0.833 + 1*0.0 = 1.833 -> wait!
+        // Let's make Mean pick STRONG (-54): 4 readings near -54 [-54, -54, -55, -53] -> STRONG = 1 + 1 + 0.83 + 0.83 = 3.67
+        // Mode = -48 (5 times? no, then VERY_STRONG gets 5.0!).
+        // To make Mean != Mode: Mode is a spike of 3 identical values at -72 (FAIR), while 4 slightly spread values sit at [-55, -54, -53, -52] (STRONG sum = 0.83+1+0.83+0.67 = 3.33 > 3.0),
+        // and Median sits at -60 (GOOD):
+        // Sorted (11 values): [-78, -72, -72, -72, -66, -60, -55, -54, -53, -52, -48]
+        //   - Mode: -72 (3 occurrences) -> FAIR
+        //   - Median (index 5): -60 -> GOOD
+        //   - Mean membership: STRONG has (-60:0, -55:0.833, -54:1.0, -53:0.833, -52:0.667, -48:0) -> sum = 3.333 > FAIR sum (3.0 + 0 = 3.0)!
+        val readings = listOf(-78, -72, -72, -72, -66, -60, -55, -54, -53, -52, -48)
+        val spot = RawSurveySpot(
+            spotLabel = "TestSpot",
+            measurements = listOf(RawApMeasurement("ap1", "AP1", readings, -61)),
+            totalScans = readings.size,
+            coordX = 1.0,
+            coordY = 1.0
+        )
+
+        val meanStrat = MamdaniFuzzyStrategy(aggregationMode = MamdaniAggregationMode.MEAN)
+        val medianStrat = MamdaniFuzzyStrategy(aggregationMode = MamdaniAggregationMode.MEDIAN)
+        val modeStrat = MamdaniFuzzyStrategy(aggregationMode = MamdaniAggregationMode.MODE)
+
+        meanStrat.buildModel(listOf(spot))
+        medianStrat.buildModel(listOf(spot))
+        modeStrat.buildModel(listOf(spot))
+
+        assertEquals(FuzzyRssiTerm.STRONG, meanStrat.getRules().first().antecedents.first().term)
+        assertEquals(FuzzyRssiTerm.GOOD, medianStrat.getRules().first().antecedents.first().term)
+        assertEquals(FuzzyRssiTerm.FAIR, modeStrat.getRules().first().antecedents.first().term)
+
+        assertEquals("Strategy 4: Mamdani FIS (Mean)", meanStrat.name)
+        assertEquals("Strategy 4: Mamdani FIS (Median)", medianStrat.name)
+        assertEquals("Strategy 4: Mamdani FIS (Mode)", modeStrat.name)
     }
 }

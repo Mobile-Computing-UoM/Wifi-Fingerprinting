@@ -67,4 +67,50 @@ class FeedbackCsvTest {
         assertEquals("samsung SM-A202F", parsed.locateDeviceModel)
         assertEquals(6.5, parsed.calibOffsetDb!!, 0.01)
     }
+
+    @Test
+    fun testSerializeAndParseTwentySixColumnFormatWithMamdaniVariants() {
+        val original = FeedbackHistoryRecord(
+            timestampMs = 1796000000000L,
+            isoTime = "2026-12-01T10:30:00Z",
+            actualSpot = "Hall",
+            knnPredicted = "Hall",
+            knnCorrect = true,
+            knnMargin = 2.4,
+            fuzzyPredicted = "Corridor",
+            fuzzyCorrect = false,
+            fuzzyMargin = 0.02,
+            querySignals = "anon_1:-52;anon_2:-65",
+            patternPredicted = "Hall",
+            patternCorrect = true,
+            patternMargin = 1.8,
+            mapSource = "LOCAL",
+            refDeviceModel = "Xiaomi 24115RA8EG",
+            locateDeviceModel = "Xiaomi 24115RA8EG",
+            calibOffsetDb = null,
+            mamdaniPredicted = "Hall",
+            mamdaniCorrect = true,
+            mamdaniMargin = 0.15,
+            mamdaniMedianPredicted = "Bedroom",
+            mamdaniMedianCorrect = false,
+            mamdaniMedianMargin = 0.04,
+            mamdaniModePredicted = "Hall",
+            mamdaniModeCorrect = true,
+            mamdaniModeMargin = 0.12
+        )
+
+        val csvLine = FeedbackCsv.serialize(original)
+        val parsed = FeedbackCsv.parseLine(csvLine)
+
+        assertNotNull(parsed)
+        assertEquals("Hall", parsed!!.mamdaniPredicted)
+        assertTrue(parsed.mamdaniCorrect)
+        assertEquals(0.15, parsed.mamdaniMargin, 1e-4)
+        assertEquals("Bedroom", parsed.mamdaniMedianPredicted)
+        assertFalse(parsed.mamdaniMedianCorrect)
+        assertEquals(0.04, parsed.mamdaniMedianMargin, 1e-4)
+        assertEquals("Hall", parsed.mamdaniModePredicted)
+        assertTrue(parsed.mamdaniModeCorrect)
+        assertEquals(0.12, parsed.mamdaniModeMargin, 1e-4)
+    }
 }

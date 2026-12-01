@@ -1,0 +1,11 @@
+timestamp_ms,iso_time,spot_label,total_scans,train_scans,test_scans,knn_acc,fuzzy_acc,auto_calib,mamdani_acc,hybrid_acc,selected_engine
+1796103378466,"2026-12-01T05:36:18Z","prayerroom",20,18,2,100.0,100.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796103458549,"2026-12-01T05:37:38Z","hall",20,18,2,100.0,0.0,"Disabled",0.0,100.0,"Mamdani FIS"
+1796103555342,"2026-12-01T05:39:15Z","bedroom",20,18,2,100.0,50.0,"Disabled",50.0,100.0,"Mamdani FIS"
+1796103638396,"2026-12-01T05:40:38Z","coridoor",20,18,2,100.0,100.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796103751544,"2026-12-01T05:42:31Z","room2",20,18,2,100.0,100.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796104046962,"2026-12-01T05:47:26Z","kitchen",20,18,2,100.0,50.0,"Disabled",0.0,100.0,"Mamdani FIS"
+1796104191386,"2026-12-01T05:49:51Z","bathroom",20,18,2,100.0,50.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796104279061,"2026-12-01T05:51:19Z","gate",20,18,2,100.0,0.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796104359010,"2026-12-01T05:52:39Z","ne",20,18,2,100.0,100.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796104439311,"2026-12-01T05:53:59Z","e",20,18,2,100.0,100.0,"Disabled",100.0,100.0,"Mamdani FIS"

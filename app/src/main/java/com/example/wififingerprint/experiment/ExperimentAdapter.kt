@@ -51,22 +51,42 @@ class ExperimentAdapter(
         holder.tvFuzzyResult.text = "Matrix: ${item.fuzzyPredSpot} $fuzzyIcon ($fuzzyErrStr)"
         holder.tvFuzzyResult.setTextColor(if (item.fuzzyCorrect) colorSuccess else colorError)
 
-        val hasRow2 = item.patternPredSpot.isNotBlank() || item.mamdaniPredSpot.isNotBlank()
+        val hasRow2 = item.patternPredSpot.isNotBlank() || item.mamdaniPredSpot.isNotBlank() ||
+                item.mamdaniMedianPredSpot.isNotBlank() || item.mamdaniModePredSpot.isNotBlank() || item.hybridPredSpot.isNotBlank()
         holder.layoutRow2.visibility = if (hasRow2) View.VISIBLE else View.GONE
         if (hasRow2) {
+            val patSb = StringBuilder()
             if (item.patternPredSpot.isNotBlank()) {
                 val patIcon = if (item.patternCorrect) "✅" else "❌"
                 val patErrStr = "${"%.2f".format(Locale.US, item.patternErrorMeters)}m"
-                holder.tvPatternResult.text = "Pattern: ${item.patternPredSpot} $patIcon ($patErrStr)"
-                holder.tvPatternResult.setTextColor(if (item.patternCorrect) colorSuccess else colorError)
+                patSb.append("Pat: ${item.patternPredSpot} $patIcon ($patErrStr)")
             } else {
-                holder.tvPatternResult.text = "Pattern: --"
+                patSb.append("Pat: --")
             }
+            if (item.hybridPredSpot.isNotBlank()) {
+                val hybIcon = if (item.hybridCorrect) "✅" else "❌"
+                val hybErrStr = "${"%.2f".format(Locale.US, item.hybridErrorMeters)}m"
+                patSb.append("\nHybrid: ${item.hybridPredSpot} $hybIcon ($hybErrStr)")
+            }
+            holder.tvPatternResult.text = patSb.toString()
+            val patOrHybOk = if (item.hybridPredSpot.isNotBlank()) item.hybridCorrect else item.patternCorrect
+            holder.tvPatternResult.setTextColor(if (patOrHybOk) colorSuccess else colorError)
 
             if (item.mamdaniPredSpot.isNotBlank()) {
                 val mamIcon = if (item.mamdaniCorrect) "✅" else "❌"
                 val mamErrStr = "${"%.2f".format(Locale.US, item.mamdaniErrorMeters)}m"
-                holder.tvMamdaniResult.text = "Mamdani: ${item.mamdaniPredSpot} $mamIcon ($mamErrStr)"
+                val mamSb = StringBuilder("M(Mean): ${item.mamdaniPredSpot} $mamIcon ($mamErrStr)")
+                if (item.mamdaniMedianPredSpot.isNotBlank()) {
+                    val medIcon = if (item.mamdaniMedianCorrect) "✅" else "❌"
+                    val medErrStr = "${"%.2f".format(Locale.US, item.mamdaniMedianErrorMeters)}m"
+                    mamSb.append("\nM(Med): ${item.mamdaniMedianPredSpot} $medIcon ($medErrStr)")
+                }
+                if (item.mamdaniModePredSpot.isNotBlank()) {
+                    val modIcon = if (item.mamdaniModeCorrect) "✅" else "❌"
+                    val modErrStr = "${"%.2f".format(Locale.US, item.mamdaniModeErrorMeters)}m"
+                    mamSb.append("\nM(Mode): ${item.mamdaniModePredSpot} $modIcon ($modErrStr)")
+                }
+                holder.tvMamdaniResult.text = mamSb.toString()
                 holder.tvMamdaniResult.setTextColor(if (item.mamdaniCorrect) colorSuccess else colorError)
             } else {
                 holder.tvMamdaniResult.text = "Mamdani: --"

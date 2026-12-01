@@ -190,7 +190,10 @@ class ExperimentTabController(
                         "• k-NN: ${item.knnPredSpot} (${if (item.knnCorrect) "Correct" else "Wrong"}, Err: ${"%.2f".format(item.knnErrorMeters)}m)\n" +
                         "• Matrix: ${item.fuzzyPredSpot} (${if (item.fuzzyCorrect) "Correct" else "Wrong"}, Err: ${"%.2f".format(item.fuzzyErrorMeters)}m)" +
                         (if (item.patternPredSpot.isNotBlank()) "\n• Pattern: ${item.patternPredSpot} (${if (item.patternCorrect) "Correct" else "Wrong"}, Err: ${"%.2f".format(item.patternErrorMeters)}m)" else "") +
-                        (if (item.mamdaniPredSpot.isNotBlank()) "\n• Mamdani FIS: ${item.mamdaniPredSpot} (${if (item.mamdaniCorrect) "Correct" else "Wrong"}, COG Err: ${"%.2f".format(item.mamdaniErrorMeters)}m)" else "")
+                        (if (item.mamdaniPredSpot.isNotBlank()) "\n• Mamdani (Mean): ${item.mamdaniPredSpot} (${if (item.mamdaniCorrect) "Correct" else "Wrong"}, COG Err: ${"%.2f".format(item.mamdaniErrorMeters)}m)" else "") +
+                        (if (item.mamdaniMedianPredSpot.isNotBlank()) "\n• Mamdani (Median): ${item.mamdaniMedianPredSpot} (${if (item.mamdaniMedianCorrect) "Correct" else "Wrong"}, COG Err: ${"%.2f".format(item.mamdaniMedianErrorMeters)}m)" else "") +
+                        (if (item.mamdaniModePredSpot.isNotBlank()) "\n• Mamdani (Mode): ${item.mamdaniModePredSpot} (${if (item.mamdaniModeCorrect) "Correct" else "Wrong"}, COG Err: ${"%.2f".format(item.mamdaniModeErrorMeters)}m)" else "") +
+                        (if (item.hybridPredSpot.isNotBlank()) "\n• Smart Hybrid: ${item.hybridPredSpot} (${if (item.hybridCorrect) "Correct" else "Wrong"}, Err: ${"%.2f".format(item.hybridErrorMeters)}m)" else "")
                     )
                     .setPositiveButton("OK", null)
                     .setNegativeButton("Delete Row") { _, _ ->
@@ -228,23 +231,45 @@ class ExperimentTabController(
 
             val patRecords = records.filter { it.patternPredSpot.isNotBlank() }
             val mamRecords = records.filter { it.mamdaniPredSpot.isNotBlank() }
+            val mamMedRecords = records.filter { it.mamdaniMedianPredSpot.isNotBlank() }
+            val mamModRecords = records.filter { it.mamdaniModePredSpot.isNotBlank() }
+            val hybRecords = records.filter { it.hybridPredSpot.isNotBlank() }
 
             tvExpHeaderStats.text = "Total Records: ${records.size} trials"
             tvExpKnnStats.text = "k-NN: ${"%.1f".format(knnAcc)}% (${"%.2f".format(knnAvgErr)}m)"
             tvExpFuzzyStats.text = "Matrix: ${"%.1f".format(fuzzyAcc)}% (${"%.2f".format(fuzzyAvgErr)}m)"
 
-            if (patRecords.isNotEmpty()) {
+            val patPart = if (patRecords.isNotEmpty()) {
                 val patAcc = (patRecords.count { it.patternCorrect }.toDouble() / patRecords.size) * 100.0
                 val patErr = patRecords.map { it.patternErrorMeters }.average()
-                tvExpPatternStats.text = "Pattern: ${"%.1f".format(patAcc)}% (${"%.2f".format(patErr)}m)"
+                "Pattern: ${"%.1f".format(patAcc)}% (${"%.2f".format(patErr)}m)"
             } else {
-                tvExpPatternStats.text = "Pattern: --% (Err: --m)"
+                "Pattern: --%"
             }
+            val hybPart = if (hybRecords.isNotEmpty()) {
+                val hybAcc = (hybRecords.count { it.hybridCorrect }.toDouble() / hybRecords.size) * 100.0
+                val hybErr = hybRecords.map { it.hybridErrorMeters }.average()
+                " | Hybrid: ${"%.1f".format(hybAcc)}% (${"%.2f".format(hybErr)}m)"
+            } else {
+                ""
+            }
+            tvExpPatternStats.text = "$patPart$hybPart"
 
             if (mamRecords.isNotEmpty()) {
                 val mamAcc = (mamRecords.count { it.mamdaniCorrect }.toDouble() / mamRecords.size) * 100.0
                 val mamErr = mamRecords.map { it.mamdaniErrorMeters }.average()
-                tvExpMamdaniStats.text = "Mamdani: ${"%.1f".format(mamAcc)}% (${"%.2f".format(mamErr)}m)"
+                val sb = StringBuilder("M(Mean): ${"%.1f".format(mamAcc)}% (${"%.2f".format(mamErr)}m)")
+                if (mamMedRecords.isNotEmpty()) {
+                    val medAcc = (mamMedRecords.count { it.mamdaniMedianCorrect }.toDouble() / mamMedRecords.size) * 100.0
+                    val medErr = mamMedRecords.map { it.mamdaniMedianErrorMeters }.average()
+                    sb.append("\nM(Med): ${"%.1f".format(medAcc)}% (${"%.2f".format(medErr)}m)")
+                }
+                if (mamModRecords.isNotEmpty()) {
+                    val modAcc = (mamModRecords.count { it.mamdaniModeCorrect }.toDouble() / mamModRecords.size) * 100.0
+                    val modErr = mamModRecords.map { it.mamdaniModeErrorMeters }.average()
+                    sb.append(" | M(Mode): ${"%.1f".format(modAcc)}% (${"%.2f".format(modErr)}m)")
+                }
+                tvExpMamdaniStats.text = sb.toString()
             } else {
                 tvExpMamdaniStats.text = "Mamdani: --% (Err: --m)"
             }
@@ -265,8 +290,10 @@ class ExperimentTabController(
         rvExpHistory.visibility = View.VISIBLE
         tvExpKnnStats.text = "k-NN: ${"%.1f".format(stats.knnAccuracyPct)}% (${"%.2f".format(stats.knnAvgErrorMeters)}m)"
         tvExpFuzzyStats.text = "Matrix: ${"%.1f".format(stats.fuzzyAccuracyPct)}% (${"%.2f".format(stats.fuzzyAvgErrorMeters)}m)"
-        tvExpPatternStats.text = "Pattern: ${"%.1f".format(stats.patternAccuracyPct)}% (${"%.2f".format(stats.patternAvgErrorMeters)}m)"
-        tvExpMamdaniStats.text = "Mamdani: ${"%.1f".format(stats.mamdaniAccuracyPct)}% (${"%.2f".format(stats.mamdaniAvgErrorMeters)}m)"
+        tvExpPatternStats.text = "Pattern: ${"%.1f".format(stats.patternAccuracyPct)}% (${"%.2f".format(stats.patternAvgErrorMeters)}m) | Hybrid: ${"%.1f".format(stats.hybridAccuracyPct)}% (${"%.2f".format(stats.hybridAvgErrorMeters)}m)"
+        tvExpMamdaniStats.text = "M(Mean): ${"%.1f".format(stats.mamdaniAccuracyPct)}% (${"%.2f".format(stats.mamdaniAvgErrorMeters)}m)\n" +
+                "M(Med): ${"%.1f".format(stats.mamdaniMedianAccuracyPct)}% (${"%.2f".format(stats.mamdaniMedianAvgErrorMeters)}m) | " +
+                "M(Mode): ${"%.1f".format(stats.mamdaniModeAccuracyPct)}% (${"%.2f".format(stats.mamdaniModeAvgErrorMeters)}m)"
     }
 
     fun onExperimentFinished(stats: ExperimentSummaryStats) {
@@ -274,7 +301,7 @@ class ExperimentTabController(
         layoutExpProgress.visibility = View.GONE
         Toast.makeText(
             activity,
-            "Done! k-NN: ${"%.1f".format(stats.knnAccuracyPct)}% | Matrix: ${"%.1f".format(stats.fuzzyAccuracyPct)}% | Pat: ${"%.1f".format(stats.patternAccuracyPct)}% | Mamdani: ${"%.1f".format(stats.mamdaniAccuracyPct)}%",
+            "Done! k-NN: ${"%.1f".format(stats.knnAccuracyPct)}% | Hybrid: ${"%.1f".format(stats.hybridAccuracyPct)}% | M(Mean/Med/Mode): ${"%.1f".format(stats.mamdaniAccuracyPct)}/${"%.1f".format(stats.mamdaniMedianAccuracyPct)}/${"%.1f".format(stats.mamdaniModeAccuracyPct)}%",
             Toast.LENGTH_LONG
         ).show()
     }

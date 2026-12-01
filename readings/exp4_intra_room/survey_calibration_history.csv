@@ -1,0 +1,11 @@
+timestamp_ms,iso_time,spot_label,total_scans,train_scans,test_scans,knn_acc,fuzzy_acc,auto_calib,mamdani_acc,hybrid_acc,selected_engine
+1796105868085,"2026-12-01T06:17:48Z","spot0",30,27,3,100.0,100.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796106083313,"2026-12-01T06:21:23Z","spot1",30,27,3,100.0,100.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796106192452,"2026-12-01T06:23:12Z","spot2",7,6,1,100.0,100.0,"Stopped Early by User (7 scans)",100.0,100.0,"Mamdani FIS"
+1796106315416,"2026-12-01T06:25:15Z","spot2",23,21,2,100.0,100.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796106367696,"2026-12-01T06:26:07Z","spot2",30,27,3,100.0,100.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796106572588,"2026-12-01T06:29:32Z","spot3",30,27,3,100.0,100.0,"Disabled",100.0,100.0,"Mamdani FIS"
+1796106721724,"2026-12-01T06:32:01Z","spot4",30,27,3,100.0,100.0,"Disabled",0.0,100.0,"Mamdani FIS"
+1796106863952,"2026-12-01T06:34:23Z","spot5",30,27,3,100.0,100.0,"Disabled",0.0,100.0,"Mamdani FIS"
+1796107013127,"2026-12-01T06:36:53Z","spot6",30,27,3,100.0,66.7,"Disabled",100.0,100.0,"Mamdani FIS"
+1796107145427,"2026-12-01T06:39:05Z","spot7",30,27,3,100.0,100.0,"Disabled",66.7,100.0,"Mamdani FIS"

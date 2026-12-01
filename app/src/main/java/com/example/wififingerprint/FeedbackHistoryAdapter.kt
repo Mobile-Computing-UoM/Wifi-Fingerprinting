@@ -63,8 +63,19 @@ class FeedbackHistoryAdapter(
         if (item.mamdaniPredicted.isNotBlank()) {
             val mamStatus = if (item.mamdaniCorrect) "✅ CORRECT" else "❌ WRONG"
             val mamMarginStr = if (item.mamdaniMargin > 0.0) " (Margin: +${"%.4f".format(item.mamdaniMargin)})" else ""
+            val sb = StringBuilder("• Strategy 4 (Mamdani FIS [Mean]): ${item.mamdaniPredicted} [$mamStatus]$mamMarginStr")
+            if (item.mamdaniMedianPredicted.isNotBlank()) {
+                val medStatus = if (item.mamdaniMedianCorrect) "✅ CORRECT" else "❌ WRONG"
+                val medMarginStr = if (item.mamdaniMedianMargin > 0.0) " (+${"%.4f".format(item.mamdaniMedianMargin)})" else ""
+                sb.append("\n• Strategy 4 (Mamdani FIS [Median]): ${item.mamdaniMedianPredicted} [$medStatus]$medMarginStr")
+            }
+            if (item.mamdaniModePredicted.isNotBlank()) {
+                val modStatus = if (item.mamdaniModeCorrect) "✅ CORRECT" else "❌ WRONG"
+                val modMarginStr = if (item.mamdaniModeMargin > 0.0) " (+${"%.4f".format(item.mamdaniModeMargin)})" else ""
+                sb.append("\n• Strategy 4 (Mamdani FIS [Mode]): ${item.mamdaniModePredicted} [$modStatus]$modMarginStr")
+            }
             holder.tvMamdaniResult.visibility = View.VISIBLE
-            holder.tvMamdaniResult.text = "• Strategy 4 (Mamdani FIS): ${item.mamdaniPredicted} [$mamStatus]$mamMarginStr"
+            holder.tvMamdaniResult.text = sb.toString()
         } else {
             holder.tvMamdaniResult.visibility = View.GONE
         }
